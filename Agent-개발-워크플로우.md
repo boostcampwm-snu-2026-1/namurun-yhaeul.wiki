@@ -188,15 +188,25 @@ docs/
 
 | Skill | 명령어 | 설명 |
 |-------|--------|------|
-| commit-msg | `/commit-msg` | staged 변경사항 분석 후 CLAUDE.md 컨벤션에 맞는 커밋 메시지 제안 |
+| commit-msg | `/commit-msg` | 변경 파일 목록 보여준 뒤 staged 변경사항 분석 후 CLAUDE.md 컨벤션에 맞는 커밋 메시지 제안 |
+| plan-sprint | `/plan-sprint` | 열린 이슈 목록 조회 후 사용자가 선택한 이슈의 검토 및 작업 계획 수립 |
 
 ### `/commit-msg` 동작 방식
 
-1. `git status`로 변경 파일 확인
+1. `git status`로 변경 파일 전체 확인 후 사용자에게 표시 (staged 여부 포함)
 2. 별도 지시 없으면 `git add .` 자동 실행
 3. `git diff --staged`로 변경사항 분석
 4. `git log --oneline -3`으로 최근 커밋 스타일 참고
 5. 커밋 메시지 출력 — 커밋은 사용자가 직접 실행
+
+### `/plan-sprint` 동작 방식
+
+1. `gh issue list`로 열린 이슈 전체 조회
+2. 의존관계 파악 후 추천 이슈와 함께 목록 출력
+3. 사용자가 이슈 번호 선택
+4. `CLAUDE.md`의 docs 목록 확인 후 관련 파일 읽어 컨텍스트 파악
+5. 선택 이슈 검토 (크기 적절성, 빠진 작업 여부)
+6. 구현 범위 + 완료 기준 + 브랜치명 포함한 작업 계획 출력
 
 ---
 
@@ -207,3 +217,4 @@ docs/
 | 2026-05-30 | 초안 작성 |
 | 2026-05-30 | 문서 구조 및 관리 전략 섹션 추가 |
 | 2026-05-31 | 커스텀 Skill 목록 섹션 추가 (/commit-msg) |
+| 2026-05-31 | /plan-sprint skill 추가, /commit-msg 동작 방식 업데이트 |
