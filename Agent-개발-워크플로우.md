@@ -45,17 +45,22 @@ Claude Code를 활용하여 나무런을 개발하는 과정에서의 AI 협업 
       ↓
 7. /create-pr → docs: 커밋 확인 후 PR 본문 생성 + 사용자 승인 후 PR 생성
       ↓
-8. (Mintlify Agent) PR 생성 후 몇 분 이내 코드 변경 분석 → PR에 docs 업데이트 제안 코멘트
+   (선택) PR에 `@mintlify [지시사항]` 멘션 → 머지 전 docs 수정 제안 확인
       ↓
-9. 제안 검토 후 반영할 내용 있으면 docs 수정 → docs: 커밋 추가
+8. Squash and merge (feature → dev)
       ↓
-10. Squash and merge (feature → dev)
+9. (Mintlify 워크플로우) 자동 실행 → docs 수정 PR 자동 생성 → 검토 후 머지
 ```
 
 > **PR 전략:** Squash and merge 사용 — feature 브랜치의 모든 커밋을 하나로 합쳐 dev 히스토리를 이슈 단위로 유지.  
 > **default 브랜치:** `dev` — 신규 PR 생성 시 base가 자동으로 dev로 설정됨.
 
-> **Mintlify Agent:** PR이 열린 직후 자동 분석. 제안은 `gh pr view <N> --comments`로 확인 가능. `/docs-sync`로 미리 맞춰두고 Agent 제안을 최종 검토용으로 활용.
+> **Mintlify Agent 동작 방식 (3가지):**
+> - **워크플로우 (자동, 머지 후):** feature → dev 머지되면 Mintlify가 docs 수정 PR을 자동 생성 → 별도 검토 후 머지
+> - **@mintlify 멘션 (수동, 머지 전):** PR에 `@mintlify [지시사항]` 코멘트 추가 → 제안이 PR 코멘트로 달림 (`gh pr view <N> --comments`로 확인)
+> - **대시보드 (수동, 아무때나):** Mintlify 대시보드에서 직접 요청
+>
+> 주 검토 수단은 `/docs-sync`이며, Mintlify 워크플로우는 머지 후 자동 보조 역할. @mintlify 멘션은 확신이 없을 때 선택적으로 활용.
 
 > **중단 복구:** 구현 중 대화가 끊기거나 세션이 바뀐 경우 `/status`로 현재 파이프라인 위치를 즉시 확인할 수 있다.
 
@@ -155,7 +160,7 @@ Claude Code를 활용하여 나무런을 개발하는 과정에서의 AI 협업 
 | 작성 기준 | plan-sprint | 구현 전 스펙 확정 | 브랜치 생성 전 |
 | 구현 중 | implement | 스펙 확인 + 이탈 즉시 차단 | 커밋 단위마다 |
 | 구현 후 | /docs-sync | 불일치 수동 검토·수정 | 커밋 전 |
-| PR 후 | Mintlify Agent | 자동 추가 제안 | PR 생성 후 |
+| 머지 후 | Mintlify Agent (워크플로우) | docs 수정 PR 자동 생성 | 머지 후 자동 |
 | 렌더링 | Mintlify | docs를 사이트로 렌더링 | git push 후 자동 |
 
 ### CLAUDE.md 설계 원칙
@@ -277,3 +282,4 @@ git push (dev 브랜치)
 | 2026-06-07 | plan-sprint: Docs 업데이트 섹션 추가 |
 | 2026-06-07 | create-pr: PR 전 docs-sync 확인 단계 추가 |
 | 2026-06-07 | docs 관리 전략: docs-as-spec 원칙 + Mintlify 연동 반영 |
+| 2026-06-07 | Mintlify Agent 동작 방식 수정 — 머지 후 자동(워크플로우) / @멘션 수동(머지 전) / 대시보드 구분 |
