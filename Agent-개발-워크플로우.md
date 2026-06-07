@@ -1,4 +1,4 @@
-# 🤖 Agent 개발 워크플로우 흐름 초안
+# 🤖 Agent 개발 워크플로우 흐름
 
 ## 1. 개요
 
@@ -35,18 +35,29 @@ Claude Code를 활용하여 나무런을 개발하는 과정에서의 AI 협업 
 2. /plan-sprint → 이슈 선택 + 작업 계획 수립 + 이슈 코멘트 추가
       ↓
 3. feature 브랜치 생성 (plan-sprint가 명령어 안내)
+   → Docs 업데이트 항목이 있으면 첫 커밋으로 docs 먼저 수정
       ↓
-4. /implement → 커밋 단위별 구현 + lint/build 검증
+4. /implement → 구현 스펙 확인 후 커밋 단위별 구현 + lint/build 검증
       ↓
 5. /commit-msg → 커밋 메시지 생성 후 직접 커밋
       ↓
-6. /create-pr → PR 본문 생성 + 사용자 승인 후 PR 생성
+6. /docs-sync → 코드와 docs 불일치 확인 및 수정 → docs: 커밋
       ↓
-7. Squash and merge (feature → dev)
+7. /create-pr → docs: 커밋 확인 후 PR 본문 생성 + 사용자 승인 후 PR 생성
+      ↓
+8. (Mintlify Agent) PR 생성 후 몇 분 이내 코드 변경 분석 → PR에 docs 업데이트 제안 코멘트
+      ↓
+9. 제안 검토 후 반영할 내용 있으면 docs 수정 → docs: 커밋 추가
+      ↓
+10. Squash and merge (feature → dev)
 ```
 
 > **PR 전략:** Squash and merge 사용 — feature 브랜치의 모든 커밋을 하나로 합쳐 dev 히스토리를 이슈 단위로 유지.  
 > **default 브랜치:** `dev` — 신규 PR 생성 시 base가 자동으로 dev로 설정됨.
+
+> **Mintlify Agent:** PR이 열린 직후 자동 분석. 제안은 `gh pr view <N> --comments`로 확인 가능. `/docs-sync`로 미리 맞춰두고 Agent 제안을 최종 검토용으로 활용.
+
+> **중단 복구:** 구현 중 대화가 끊기거나 세션이 바뀐 경우 `/status`로 현재 파이프라인 위치를 즉시 확인할 수 있다.
 
 ---
 
@@ -59,7 +70,9 @@ Claude Code를 활용하여 나무런을 개발하는 과정에서의 AI 협업 
 | commit-msg | `/commit-msg` | 변경 파일 목록 보여준 뒤 staged 변경사항 분석 후 CLAUDE.md 컨벤션에 맞는 커밋 메시지 제안 |
 | plan-sprint | `/plan-sprint` | 열린 이슈 목록 조회 후 사용자가 선택한 이슈의 검토 및 작업 계획 수립 |
 | implement | `/implement <이슈번호>` | 이슈 코멘트의 작업 계획을 읽어 커밋 단위별로 구현 진행. lint/build 품질 게이트 포함 |
-| create-pr | `/create-pr <이슈번호>` | 현재 브랜치를 push 후 이슈/작업계획 기반으로 PR 본문 생성. 사용자 승인 시 PR 생성 |
+| create-pr | `/create-pr <이슈번호>` | docs-sync 확인 후 현재 브랜치를 push하고 이슈/작업계획 기반으로 PR 본문 생성. 사용자 승인 시 PR 생성 |
+| docs-sync | `/docs-sync` | 구현 결과와 docs 불일치를 찾아 수정. implement 완료 후 또는 설계 변경 시 언제든 독립 실행 가능 |
+| status | `/status` | 현재 파이프라인 진행 상태 확인 및 다음 단계 안내. 대화가 끊긴 후 맥락 복구용 |
 
 ### `/commit-msg` 동작 방식
 
@@ -76,45 +89,81 @@ Claude Code를 활용하여 나무런을 개발하는 과정에서의 AI 협업 
 3. 사용자가 이슈 번호 선택
 4. `CLAUDE.md`의 docs 목록 확인 후 관련 파일 읽어 컨텍스트 파악
 5. 선택 이슈 검토 (크기 적절성, 빠진 작업 여부)
-6. 구현 범위 + 커밋 단위 + 완료 기준 + 브랜치명 포함한 작업 계획 출력
+6. 구현 범위 + 커밋 단위 + **Docs 업데이트** + 완료 기준 + 브랜치명 포함한 작업 계획 출력
 7. 사용자 승인 시 `gh issue comment`로 작업 계획을 이슈에 추가 (외부 저장소 역할)
 8. 브랜치 생성 명령어 안내 — 직접 실행하지 않음
+   - Docs 업데이트 항목이 있으면 첫 커밋으로 docs를 먼저 수정할 것을 안내
 
 ### `/implement` 동작 방식
 
 1. `git branch --show-current`로 브랜치 확인 — 이슈 작업 계획의 브랜치와 불일치 시 경고
 2. `gh issue view <N> --comments`로 이슈 + 작업 계획 코멘트 읽기
-3. 작업 계획의 `### 커밋 단위` 섹션 파악 → 남은 단위 확인 후 진행
-4. 구현 (docs-first 규칙, any 금지, 함수형 컴포넌트 등 CLAUDE.md 규칙 준수)
-5. `npm run lint` + `npm run build` 품질 게이트 통과 확인
-6. 완료 보고 + `/commit-msg` 안내. 마지막 단위 시 완료 기준 체크리스트 출력
+3. 관련 docs에서 이번 구현과 직접 연관된 스펙 추출 후 **"구현 스펙 확인"** 출력
+   - 구현 중 스펙과 다른 방향이 필요해지면 즉시 작업 중단 → docs 먼저 수정 후 재개
+4. 작업 계획의 `### 커밋 단위` 섹션 파악 → **TodoWrite로 체크리스트 생성** → 남은 단위 확인 후 진행
+5. 구현 (docs-first 규칙, any 금지, 함수형 컴포넌트 등 CLAUDE.md 규칙 준수)
+6. `npm run lint` + `npm run build` 품질 게이트 통과 확인
+7. 완료 보고 + **Todo 항목 완료 처리** + `/commit-msg` 안내
+   - 마지막 단위 완료 시: 완료 기준 체크리스트 출력 + `/docs-sync` 실행 안내
 
 ### `/create-pr` 동작 방식
 
 1. 브랜치 확인 — `dev`, `main`이면 중단
 2. `git push -u origin <브랜치명>` 실행
-3. `gh issue view <N> --comments` + `git log`로 이슈/커밋 내역 읽기
-4. PR 제목(이슈 제목) + 본문(구현 내용 요약, 완료 기준 체크리스트, `Closes #N`) 생성 후 출력
-5. 사용자 승인 시 `gh pr create --base dev` 실행 → PR URL 출력
+3. **docs-sync 확인** — `git log`에서 `docs:` 커밋 또는 docs/ 변경 없으면 중단하고 `/docs-sync` 먼저 실행 안내
+4. `gh issue view <N> --comments` + `git log`로 이슈/커밋 내역 읽기
+5. PR 제목(이슈 제목) + 본문(구현 내용 요약, 완료 기준 체크리스트, `Closes #N`) 생성 후 출력
+6. 사용자 승인 시 `gh pr create --base dev` 실행 → PR URL 출력
+
+### `/docs-sync` 동작 방식
+
+1. `git diff dev...HEAD`로 이 브랜치에서 변경된 파일 목록 확인
+2. 관련 docs 파일을 모두 읽어 코드와 비교
+3. 불일치 항목 출력 후 사용자 승인 시 수정
+4. 수정 후 `/commit-msg`로 `docs:` 커밋 안내
+- implement 완료 후 실행하거나, 설계가 바뀐 경우 언제든 독립 실행 가능
+
+### `/status` 동작 방식
+
+1. 현재 브랜치, git status, git log 확인
+2. 브랜치명으로 연결된 이슈를 유추해 작업 계획 코멘트 읽기
+3. plan-sprint → implement → docs-sync → commit-msg → create-pr 각 단계 완료 여부 판단
+4. 현재 위치와 다음 단계 안내
 
 ---
 
 ## 5. 문서 구조 및 관리 전략
+
+### docs는 기술 스펙이다
+
+`docs/`는 기획 문서가 아니라 **기술 스펙 문서**다. "어떻게 만들지"를 명확히 적는 것이 목적이며, 코드보다 먼저 작성되고 코드와 항상 일치해야 한다.
 
 ### 각 문서의 역할
 
 | 문서 | 독자 | 역할 | 업데이트 주기 |
 |------|------|------|-------------|
 | `CLAUDE.md` | Claude Code | 핵심 컨텍스트 + docs/ 문서 목록 포인터 | 아키텍처 변경 시 |
-| `docs/` | Claude Code | 상세 기술 문서 (필요할 때만 읽힘) | 기능 추가/변경 시 |
+| `docs/` | Claude Code | 상세 기술 스펙 (필요할 때만 읽힘) | 기능 추가/변경 시 |
+| Mintlify | 사람 | docs/ 렌더링 사이트 (namurun.mintlify.app) | git push 시 자동 |
 | `README.md` | 외부 사람 | 프로젝트 소개, 설치 방법, 라이선스 | 주 1~2회 |
 | GitHub Wiki | 사람 | 기획 과정, 회고록, 의사결정 배경 | 주 1~2회 |
+
+### docs 동기화 레이어
+
+| 레이어 | 도구 | 역할 | 시점 |
+|--------|------|------|------|
+| 작성 기준 | plan-sprint | 구현 전 스펙 확정 | 브랜치 생성 전 |
+| 구현 중 | implement | 스펙 확인 + 이탈 즉시 차단 | 커밋 단위마다 |
+| 구현 후 | /docs-sync | 불일치 수동 검토·수정 | 커밋 전 |
+| PR 후 | Mintlify Agent | 자동 추가 제안 | PR 생성 후 |
+| 렌더링 | Mintlify | docs를 사이트로 렌더링 | git push 후 자동 |
 
 ### CLAUDE.md 설계 원칙
 
 - **간결하게 유지** — 토큰 낭비 방지. 핵심 컨텍스트만 담고 상세 내용은 `docs/`로 분리
 - **포인터 역할** — "아키텍처 상세는 `docs/architecture.md` 참고" 식으로 링크
 - Claude Code가 새 대화를 시작할 때 자동으로 읽는 유일한 파일
+- 세션 시작 시 전체 문서 구조가 필요하면 `https://namurun.mintlify.app/llms.txt` fetch
 
 ### docs/ 구조
 
@@ -131,7 +180,10 @@ docs/
 새 대화 시작
   → Claude가 CLAUDE.md 자동 읽음
   → 작업 맥락에 따라 필요한 docs/ 파일만 추가로 읽음
-  → Wiki/README는 업데이트 요청 시에만 접근 (git pull → 수정 → push)
+  → Wiki/README는 업데이트 요청 시에만 접근 (git clone → 수정 → push)
+
+git push (dev 브랜치)
+  → Mintlify 자동 빌드 → namurun.mintlify.app 반영
 ```
 
 ---
@@ -220,3 +272,8 @@ docs/
 | 2026-05-30 | 문서 구조 및 관리 전략 섹션 추가 |
 | 2026-05-31 | 커스텀 Skill 목록 섹션 추가 (/commit-msg, /plan-sprint) |
 | 2026-05-31 | /implement, /create-pr skill 추가 및 개발 사이클 skill 기반으로 업데이트 |
+| 2026-06-07 | /docs-sync, /status skill 추가 |
+| 2026-06-07 | implement: TodoWrite 체크리스트 + 구현 스펙 확인 단계 추가 |
+| 2026-06-07 | plan-sprint: Docs 업데이트 섹션 추가 |
+| 2026-06-07 | create-pr: PR 전 docs-sync 확인 단계 추가 |
+| 2026-06-07 | docs 관리 전략: docs-as-spec 원칙 + Mintlify 연동 반영 |
