@@ -49,7 +49,8 @@ Claude Code를 활용하여 나무런을 개발하는 과정에서의 AI 협업 
       ↓
 8. Squash and merge (feature → dev)
       ↓
-9. (Mintlify 워크플로우) 자동 실행 → docs 수정 PR 자동 생성 → 검토 후 머지
+9. (Mintlify 워크플로우) 자동 실행 → docs 변경이 필요하면 PR 자동 생성 → 검토 후 머지
+   (이미 /docs-sync로 맞춰뒀거나 docs 영향 없으면 PR 생성 안 함 — 정상 동작)
 ```
 
 > **PR 전략:** Squash and merge 사용 — feature 브랜치의 모든 커밋을 하나로 합쳐 dev 히스토리를 이슈 단위로 유지.  
