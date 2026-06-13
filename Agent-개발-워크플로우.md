@@ -62,16 +62,16 @@ Claude Code를 활용하여 나무런을 개발하는 과정에서의 AI 협업 
 1. /create-issue → 이슈 초안 + 모호한 항목 전부 질문 → 완전히 구체화 후 생성
       ↓
 2. /auto-develop <이슈번호>
-      ↓  ┌────────────────────────────────────────────────┐
-         │  Phase 1: auto-plan                            │
-         │  → 이슈 검증 + 작업 계획 이슈 코멘트 + 브랜치 생성   │
-         │  Phase 2: auto-implement                       │
+      ↓  ┌───────────────────────────────────────────────────┐
+         │  Phase 1: auto-plan                               │
+         │  → 이슈 검증 + 작업 계획 이슈 코멘트 + 브랜치 생성  │
+         │  Phase 2: auto-implement                          │
          │  → 커밋 단위별 구현 + lint/build + 커밋 (자동)     │
-         │  Phase 3: auto-sync                            │
-         │  → 코드↔docs 불일치 수정 + docs: 커밋 (자동)      │
-         │  Phase 4: auto-pr                              │
-         │  → push + PR 생성 (자동)                        │
-         └────────────────────────────────────────────────┘
+         │  Phase 3: auto-sync                               │
+         │  → 코드↔docs 불일치 수정 + docs: 커밋 (자동)       │
+         │  Phase 4: auto-pr                                 │
+         │  → push + PR 생성 (자동)                          │
+         └───────────────────────────────────────────────────┘
       ↓
 3. Squash and merge (feature → dev)
 ```
