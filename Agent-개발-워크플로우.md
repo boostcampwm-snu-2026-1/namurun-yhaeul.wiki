@@ -29,8 +29,12 @@ Claude Code를 활용하여 나무런을 개발하는 과정에서의 AI 협업 
 
 ## 3. 개발 사이클
 
+두 가지 워크플로우를 상황에 맞게 선택한다.
+
+### 3-A. 수동 워크플로우 (단계별 사람이 개입)
+
 ```
-1. GitHub Issue 생성 (기능 명세)
+1. /create-issue → 이슈 초안 작성 + 질문으로 구체화 + 생성
       ↓
 2. /plan-sprint → 이슈 선택 + 작업 계획 수립 + 이슈 코멘트 추가
       ↓
@@ -46,10 +50,35 @@ Claude Code를 활용하여 나무런을 개발하는 과정에서의 AI 협업 
 7. /create-pr → docs: 커밋 확인 후 PR 본문 생성 + 사용자 승인 후 PR 생성
       ↓
 8. Squash and merge (feature → dev)
-      ↓
-9. (Mintlify 워크플로우) 자동 실행 → docs 변경이 필요하면 PR 자동 생성 → 검토 후 머지
-   (이미 /docs-sync로 맞춰뒀거나 docs 영향 없으면 PR 생성 안 함 — 정상 동작)
 ```
+
+> **중단 복구:** 구현 중 대화가 끊기거나 세션이 바뀐 경우 `/status`로 현재 파이프라인 위치를 즉시 확인할 수 있다.
+
+### 3-B. 자동화 워크플로우 (승인 없이 전 단계 자동 실행)
+
+이슈가 완전히 구체화되어 있을 때 사용한다. plan → implement → docs-sync → PR 전 과정을 무승인으로 실행한다.
+
+```
+1. /create-issue → 이슈 초안 + 모호한 항목 전부 질문 → 완전히 구체화 후 생성
+      ↓
+2. /auto-develop <이슈번호>
+      ↓  ┌────────────────────────────────────────────────┐
+         │  Phase 1: auto-plan                            │
+         │  → 이슈 검증 + 작업 계획 이슈 코멘트 + 브랜치 생성   │
+         │  Phase 2: auto-implement                       │
+         │  → 커밋 단위별 구현 + lint/build + 커밋 (자동)     │
+         │  Phase 3: auto-sync                            │
+         │  → 코드↔docs 불일치 수정 + docs: 커밋 (자동)      │
+         │  Phase 4: auto-pr                              │
+         │  → push + PR 생성 (자동)                        │
+         └────────────────────────────────────────────────┘
+      ↓
+3. Squash and merge (feature → dev)
+```
+
+> **중단 시 재개:** 파이프라인이 lint 실패 등으로 중단되면 이슈에 🤖 stop comment가 자동 게시된다. 수정 후 `/auto-develop <N>`을 다시 실행하면 완료된 단계는 건너뛰고 재개한다.
+
+---
 
 > **PR 전략:** Squash and merge 사용 — feature 브랜치의 모든 커밋을 하나로 합쳐 dev 히스토리를 이슈 단위로 유지.  
 > **default 브랜치:** `dev` — 신규 PR 생성 시 base가 자동으로 dev로 설정됨.
@@ -60,22 +89,53 @@ Claude Code를 활용하여 나무런을 개발하는 과정에서의 AI 협업 
 >
 > 주 검토 수단은 `/docs-sync`이며, Mintlify 워크플로우는 머지 후 자동 보조 역할. 머지 전에는 PR preview로 렌더링 확인.
 
-> **중단 복구:** 구현 중 대화가 끊기거나 세션이 바뀐 경우 `/status`로 현재 파이프라인 위치를 즉시 확인할 수 있다.
-
 ---
 
 ## 4. 커스텀 Skill 목록
 
 `.claude/commands/`에 저장된 프로젝트 전용 slash command 목록.
 
+### 수동 워크플로우 Skill
+
 | Skill | 명령어 | 설명 |
 |-------|--------|------|
+| create-issue | `/create-issue <설명>` | 이슈 초안 자동 작성 + 모호한 부분 질문으로 구체화 후 생성 |
 | commit-msg | `/commit-msg` | 변경 파일 목록 보여준 뒤 staged 변경사항 분석 후 CLAUDE.md 컨벤션에 맞는 커밋 메시지 제안 |
 | plan-sprint | `/plan-sprint` | 열린 이슈 목록 조회 후 사용자가 선택한 이슈의 검토 및 작업 계획 수립 |
 | implement | `/implement <이슈번호>` | 이슈 코멘트의 작업 계획을 읽어 커밋 단위별로 구현 진행. lint/build 품질 게이트 포함 |
 | create-pr | `/create-pr <이슈번호>` | docs-sync 확인 후 현재 브랜치를 push하고 이슈/작업계획 기반으로 PR 본문 생성. 사용자 승인 시 PR 생성 |
 | docs-sync | `/docs-sync` | 구현 결과와 docs 불일치를 찾아 수정. implement 완료 후 또는 설계 변경 시 언제든 독립 실행 가능 |
 | status | `/status` | 현재 파이프라인 진행 상태 확인 및 다음 단계 안내. 대화가 끊긴 후 맥락 복구용 |
+
+### 자동화 파이프라인 Skill
+
+| Skill | 명령어 | 설명 |
+|-------|--------|------|
+| auto-develop | `/auto-develop <이슈번호>` | 오케스트레이터. plan → implement → sync → pr 전 단계를 무승인으로 순차 실행 |
+| auto-plan | `/auto-plan <이슈번호>` | 이슈 검증 + 작업 계획 이슈 코멘트 게시 + feature 브랜치 자동 생성 |
+| auto-implement | `/auto-implement <이슈번호>` | 작업 계획 기반 커밋 단위별 구현 + lint/build 검증 + 커밋까지 자동 |
+| auto-sync | `/auto-sync` | 코드와 docs 불일치를 찾아 자동 수정 후 docs: 커밋 |
+| auto-pr | `/auto-pr <이슈번호>` | push + PR 자동 생성 (auto-sync 미실행 시 선행 실행 후 진행) |
+
+### `/create-issue` 동작 방식
+
+1. 자유형 설명에서 이슈 타입(`feat`/`fix`/`refactor`/`chore`/`test`) 자동 판단
+2. 코드베이스를 직접 검색해 탐색 시작점 파일 경로를 채움 (사용자에게 묻지 않음)
+3. 템플릿 필드를 채운 초안을 출력하고, 모호하거나 구체성이 부족한 항목을 전부 질문
+4. 답변 반영 후 최종 이슈 확인 → 승인 시 `gh issue create`로 생성
+
+> `/create-issue`는 자동화 워크플로우의 입구다. 이슈가 모호하면 `auto-implement`가 잘못된 방향으로 구현할 수 있으므로, 질문에 충분히 답변하는 것이 중요하다.
+
+### `/auto-develop` 동작 방식
+
+각 phase는 완료 상태를 자체적으로 감지해 이미 완료된 단계를 건너뛴다 (재개 지원).
+
+1. **Phase 1 — auto-plan**: 이슈 검증(완료 기준/탐색 시작점/범위 확인) → 작업 계획 이슈 코멘트 게시 → `feature/` 브랜치 생성
+2. **Phase 2 — auto-implement**: 작업 계획 읽기 → `git log`로 완료 단위 제외 → 남은 단위별 구현 + lint/build + 한글 커밋
+3. **Phase 3 — auto-sync**: 코드↔docs 비교 → 불일치 자동 수정 → `docs:` 커밋
+4. **Phase 4 — auto-pr**: push → PR 생성
+
+lint/build 실패 또는 스펙 불명확 시 이슈에 🤖 stop comment를 게시하고 중단. 수정 후 `/auto-develop <N>` 재실행으로 해당 단계부터 재개.
 
 ### `/commit-msg` 동작 방식
 
@@ -135,7 +195,32 @@ Claude Code를 활용하여 나무런을 개발하는 과정에서의 AI 협업 
 
 ---
 
-## 5. 문서 구조 및 관리 전략
+## 5. GitHub 이슈 템플릿
+
+`.github/ISSUE_TEMPLATE/`에 저장된 YAML form 기반 템플릿. 이슈 타입별로 필드가 다르며, **탐색 시작점**은 모든 템플릿에서 필수 항목이다.
+
+| 템플릿 | 라벨 | 필드 |
+|--------|------|------|
+| feat.yml | feat | 배경, 구현 범위, 완료 기준, 탐색 시작점 |
+| fix.yml | fix | 증상, 재현 조건, 관련 코드, 완료 기준, 탐색 시작점 |
+| refactor.yml | refactor | 현재 상태, 목표 상태, 범위, 완료 기준, 탐색 시작점 |
+| chore.yml | chore | 배경, 변경 범위, 완료 기준, 탐색 시작점 |
+| test.yml | test | 테스트 대상, 테스트 케이스, 파일 범위, 탐색 시작점 |
+
+**탐색 시작점**은 AI가 구현 시 바로 읽어야 할 파일 목록이다. 자동화 파이프라인(`auto-implement`)이 코드베이스 탐색 없이 바로 구현을 시작할 수 있도록 최대한 구체적으로 작성한다.
+
+```
+탐색 시작점 작성 예시:
+- 참조: docs/architecture.md, src/hooks/useGame.ts
+- 수정 예상: src/pages/GamePage.tsx
+- 신규 예상: src/components/GameHeader.tsx, src/hooks/useTimer.ts
+```
+
+> 직접 템플릿을 채우기 어려우면 `/create-issue`를 사용한다. 탐색 시작점은 Claude가 코드베이스를 직접 검색해서 채운다.
+
+---
+
+## 6. 문서 구조 및 관리 전략
 
 ### docs는 기술 스펙이다
 
@@ -191,7 +276,7 @@ git push (dev 브랜치)
 
 ---
 
-## 6. Skill 외 요청 패턴
+## 7. Skill 외 요청 패턴
 
 `/plan-sprint`, `/implement`, `/create-pr`이 커버하지 않는 상황에서 자유형으로 요청하는 패턴.
 
@@ -235,7 +320,7 @@ git push (dev 브랜치)
 
 ---
 
-## 7. 직접 검증 체크포인트
+## 8. 직접 검증 체크포인트
 
 `/implement` 완료 후 PR 머지 전에 사람이 직접 확인해야 할 항목.
 
@@ -267,7 +352,7 @@ git push (dev 브랜치)
 
 ---
 
-## 8. 업데이트 이력
+## 9. 업데이트 이력
 
 | 날짜 | 내용 |
 |------|------|
@@ -281,3 +366,7 @@ git push (dev 브랜치)
 | 2026-06-07 | create-pr: PR 전 docs-sync 확인 단계 추가 |
 | 2026-06-07 | docs 관리 전략: docs-as-spec 원칙 + Mintlify 연동 반영 |
 | 2026-06-07 | Mintlify Agent 동작 방식 수정 — 머지 후 자동(워크플로우) / 대시보드 구분 |
+| 2026-06-14 | 자동화 파이프라인 추가 — auto-develop/plan/implement/sync/pr skill 5종 |
+| 2026-06-14 | create-issue skill 추가 — 이슈 초안 자동 작성 + 질문으로 구체화 |
+| 2026-06-14 | GitHub 이슈 템플릿 5종 추가 (feat/fix/refactor/chore/test) |
+| 2026-06-14 | 개발 사이클을 수동(3-A)과 자동화(3-B) 두 경로로 분리 |
